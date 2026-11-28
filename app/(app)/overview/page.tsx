@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { ProgressBar } from "../progress-bar";
 import { DayAdder } from "./day-adder";
 import { DayCell, DraggableTask } from "./calendar-dnd";
 import { query } from "@/lib/db";
@@ -21,6 +22,7 @@ type Row = {
   title: string;
   description: string;
   done: boolean;
+  progress: number;
   by: string | null;
   user_id: number;
   created_by: number | null;
@@ -50,7 +52,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
     "SELECT id, username FROM users ORDER BY id",
   );
   const rows = await query<Row>(
-    `SELECT t.id, t.group_id, t.day, t.title, t.description, t.done, t.user_id, t.created_by, u.username,
+    `SELECT t.id, t.group_id, t.day, t.title, t.description, t.done, t.progress, t.user_id, t.created_by, u.username,
        CASE WHEN t.created_by IS NOT NULL AND t.created_by <> t.user_id
             THEN split_part(c.username, '@', 1) END AS by
      FROM tasks t JOIN users u ON u.id = t.user_id
@@ -234,6 +236,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
                               {r.description && (
                                 <span className="block whitespace-pre-wrap pl-5 text-zinc-500">{r.description}</span>
                               )}
+                              <ProgressBar title={r.title} progress={r.progress} done={r.done} />
                             </DraggableTask>
                           );
                         })}

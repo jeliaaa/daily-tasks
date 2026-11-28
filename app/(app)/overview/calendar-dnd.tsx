@@ -122,7 +122,7 @@ export function DraggableTask({
           dragging ? "opacity-40 ring-2 ring-indigo-500" : ""
         } ${className ?? ""}`}
       >
-        <div className="min-w-0 break-words">{children}</div>
+        <div className="min-w-0 flex-1 break-words">{children}</div>
         <div className="flex shrink-0 gap-1">
           <button type="button" onClick={() => setModal("edit")} aria-label={`Edit ${task.title}`} className={actionBtn}>
             Edit

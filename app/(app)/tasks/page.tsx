@@ -18,6 +18,7 @@ type Row = {
   done: boolean;
   created_at: Date;
   done_at: Date | null;
+  progress: number;
 };
 
 const VIEWS = [
@@ -33,7 +34,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
 
   // Open tasks and the full history of finished ones.
   const rows = await query<Row>(
-    `SELECT id, group_id, user_id, created_by, day, title, description, done, created_at, done_at
+    `SELECT id, group_id, user_id, created_by, day, title, description, done, created_at, done_at, progress
      FROM tasks
      ORDER BY id`,
   );
@@ -59,6 +60,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       addedAt: added.getTime(),
       done: r.done,
       doneAt: r.done ? new Date(r.done_at ?? r.created_at).getTime() : null,
+      progress: r.progress,
       assignees: [r.user_id],
       createdBy: r.created_by,
     });

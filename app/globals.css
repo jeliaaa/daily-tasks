@@ -21,3 +21,47 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Task progress slider: a thin bar filled up to --progress, with a round handle. */
+.progress-slider {
+  appearance: none;
+  height: 1.25rem; /* taller than the bar, so it is easy to grab */
+  background: transparent;
+  cursor: pointer;
+}
+
+.progress-slider::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--fill) var(--progress), rgb(0 0 0 / 0.1) var(--progress));
+}
+
+.progress-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: -0.25rem; /* centres the handle on the track */
+  border: 2px solid var(--fill);
+  border-radius: 9999px;
+  background: #fff;
+}
+
+.progress-slider::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.1);
+}
+
+.progress-slider::-moz-range-progress {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--fill);
+}
+
+.progress-slider::-moz-range-thumb {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--fill);
+  border-radius: 9999px;
+  background: #fff;
+}

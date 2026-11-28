@@ -75,10 +75,10 @@ export async function updateTask(formData: FormData) {
   const task = readTaskForm(formData);
   if (!Number.isInteger(id) || !task || !task.assignees.length) return;
   // One statement, so the edit is atomic: drop removed assignees, update the ones who
-  // stay, and add new ones with the original creator, date added and done state.
+  // stay, and add new ones with the original creator, date added, done state and progress.
   await query(
     `WITH src AS (
-       SELECT group_id, COALESCE(created_by, user_id) AS created_by, created_at, done, done_at
+       SELECT group_id, COALESCE(created_by, user_id) AS created_by, created_at, done, done_at, progress
        FROM tasks WHERE ${MANAGED_TASK}
        ORDER BY id LIMIT 1
      ),
@@ -93,8 +93,8 @@ export async function updateTask(formData: FormData) {
        FROM src
        WHERE t.group_id = src.group_id AND t.user_id IN (SELECT id FROM wanted)
      )
-     INSERT INTO tasks (user_id, created_by, group_id, day, title, description, done, done_at, created_at)
-     SELECT w.id, src.created_by, src.group_id, $6, $4, $5, src.done, src.done_at, src.created_at
+     INSERT INTO tasks (user_id, created_by, group_id, day, title, description, done, done_at, created_at, progress)
+     SELECT w.id, src.created_by, src.group_id, $6, $4, $5, src.done, src.done_at, src.created_at, src.progress
      FROM wanted w CROSS JOIN src
      WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.group_id = src.group_id AND t.user_id = w.id)`,
     [id, user.id, task.assignees, task.title, task.description, task.day],
@@ -111,6 +111,21 @@ export async function setTaskDone(id: number, done: boolean) {
        done_at = CASE WHEN $3::boolean THEN COALESCE(done_at, now()) END
      WHERE ${MANAGED_TASK}`,
     [id, user.id, !!done],
+  );
+  revalidateTasks();
+}
+
+/** Only the people a task is assigned to may set its progress; creating it isn't enough. */
+export async function setTaskProgress(id: number, progress: number) {
+  const user = await requireUser();
+  if (!Number.isInteger(id) || !Number.isInteger(progress) || progress < 0 || progress > 100) return;
+  // A finished task always shows 100%; its saved progress comes back if it's reopened.
+  await query(
+    `UPDATE tasks SET progress = $3
+     WHERE NOT done
+       AND group_id = (SELECT group_id FROM tasks WHERE id = $1)
+       AND group_id IN (SELECT group_id FROM tasks WHERE user_id = $2)`,
+    [id, user.id, progress],
   );
   revalidateTasks();
 }

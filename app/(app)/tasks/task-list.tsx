@@ -10,10 +10,11 @@ import {
   type CSSProperties,
   type DragEvent,
 } from "react";
-import { setTaskDone } from "@/lib/actions";
+import { setTaskDone, setTaskProgress } from "@/lib/actions";
 import { daysBetween, shortDay, todayStr } from "@/lib/dates";
 import { prioritize, type Prioritizable, type Urgency } from "@/lib/priority";
 import { AddTaskModal, useAddShortcuts, type Person } from "../add-task-modal";
+import { ProgressBar } from "../progress-bar";
 import { DeleteTaskModal } from "./delete-task-modal";
 import { DEFAULT_SPLIT, layoutCookie, type Layout } from "./layout-pref";
 import { SplitHandle } from "./split-handle";
@@ -23,6 +24,7 @@ export type Task = Prioritizable & {
   description: string;
   done: boolean;
   doneAt: number | null;
+  progress: number;
   assignees: number[];
   createdBy: number | null;
 };
@@ -87,9 +89,9 @@ export function TaskList({
   meId: number;
   initialLayout: Layout;
 }) {
-  const [items, apply] = useOptimistic(tasks, (state, a: { id: number; done: boolean }) =>
+  const [items, apply] = useOptimistic(tasks, (state, a: { id: number } & Partial<Pick<Task, "done" | "progress">>) =>
     // A just-finished task has no finish time until the server sends it.
-    state.map((t) => (t.id === a.id ? { ...t, done: a.done, doneAt: null } : t)),
+    state.map((t) => (t.id === a.id ? { ...t, ...a, doneAt: a.done === undefined ? t.doneAt : null } : t)),
   );
   const [, startTransition] = useTransition();
   const [modal, setModal] = useState<Modal | null>(null);
@@ -106,6 +108,7 @@ export function TaskList({
   const canDrag = sideBySide && wide;
   const [dragged, setDragged] = useState<Task | null>(null);
   const [over, setOver] = useState<Tab | null>(null);
+  const [adjusting, setAdjusting] = useState<number | null>(null); // task whose slider is under the pointer
 
   function endDrag() {
     setDragged(null);
@@ -127,6 +130,13 @@ export function TaskList({
     });
   }
 
+  function setProgress(task: Task, progress: number) {
+    startTransition(async () => {
+      apply({ id: task.id, progress });
+      await setTaskProgress(task.id, progress);
+    });
+  }
+
   const todo = items.filter((t) => !t.done);
   const open = prioritize(todo, today);
   const newest = (t: Task) => t.doneAt ?? Number.MAX_SAFE_INTEGER;
@@ -134,8 +144,10 @@ export function TaskList({
   const nameOf = (id: number) => (id === meId ? "Me" : (people.find((p) => p.id === id)?.name ?? "?"));
 
   const row = (t: Task, border: string, due: string) => {
-    const canManage = t.assignees.includes(meId) || t.createdBy === meId;
-    const draggable = canDrag && canManage;
+    const assigned = t.assignees.includes(meId);
+    const canManage = assigned || t.createdBy === meId;
+    // Not while the pointer is on the slider, so moving it can't drag the card.
+    const draggable = canDrag && canManage && adjusting !== t.id;
     return (
       <li
         key={t.id}
@@ -202,6 +214,14 @@ export function TaskList({
                 </button>
               </span>
             )}
+          </div>
+          <div onPointerEnter={() => setAdjusting(t.id)} onPointerLeave={() => setAdjusting(null)}>
+            <ProgressBar
+              title={t.title}
+              progress={t.progress}
+              done={t.done}
+              onChange={assigned ? (progress) => setProgress(t, progress) : undefined}
+            />
           </div>
         </div>
       </li>
