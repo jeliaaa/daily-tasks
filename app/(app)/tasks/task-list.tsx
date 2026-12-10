@@ -11,6 +11,7 @@ import {
   type DragEvent,
 } from "react";
 import { setTaskDone, setTaskProgress } from "@/lib/actions";
+import { claudePrompt } from "@/lib/claude-prompt";
 import { daysBetween, shortDay, todayStr } from "@/lib/dates";
 import { prioritize, type Prioritizable, type Urgency } from "@/lib/priority";
 import { AddTaskModal, useAddShortcuts, type Person } from "../add-task-modal";
@@ -109,6 +110,7 @@ export function TaskList({
   const [dragged, setDragged] = useState<Task | null>(null);
   const [over, setOver] = useState<Tab | null>(null);
   const [adjusting, setAdjusting] = useState<number | null>(null); // task whose slider is under the pointer
+  const [copied, setCopied] = useState<number | null>(null); // task whose prompt was just copied
 
   function endDrag() {
     setDragged(null);
@@ -122,6 +124,17 @@ export function TaskList({
   const openTodo = useCallback(() => setModal({ done: false }), []);
   const openDone = useCallback(() => setModal({ done: true }), []);
   useAddShortcuts(openTodo, openDone);
+
+  async function copyPrompt(task: Task) {
+    const text = claudePrompt(task, today, task.assignees.map(nameOf));
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return; // clipboard blocked (e.g. insecure context)
+    }
+    setCopied(task.id);
+    setTimeout(() => setCopied((c) => (c === task.id ? null : c)), 2000);
+  }
 
   function toggle(task: Task) {
     startTransition(async () => {
@@ -195,8 +208,18 @@ export function TaskList({
                 </span>
               ))}
             </span>
-            {canManage && (
-              <span className="ml-auto flex gap-1 text-sm">
+            <span className="ml-auto flex gap-1 text-sm">
+              <button
+                type="button"
+                onClick={() => copyPrompt(t)}
+                aria-label={`Copy a Claude prompt for ${t.title}`}
+                title="Copy a ready-to-send prompt for Claude"
+                className="rounded px-2 py-0.5 text-indigo-700 hover:bg-indigo-50"
+              >
+                {copied === t.id ? "Copied!" : "Copy Claude prompt"}
+              </button>
+              {canManage && (
+                <>
                 <button
                   type="button"
                   onClick={() => setModal({ task: t })}
@@ -212,8 +235,9 @@ export function TaskList({
                 >
                   Delete
                 </button>
-              </span>
-            )}
+                </>
+              )}
+            </span>
           </div>
           <div onPointerEnter={() => setAdjusting(t.id)} onPointerLeave={() => setAdjusting(null)}>
             <ProgressBar
