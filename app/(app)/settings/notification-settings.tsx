@@ -92,7 +92,7 @@ export function NotificationSettings({ publicKey }: { publicKey: string }) {
         </p>
       )}
       <p className="text-xs text-zinc-500">
-        Turn this on separately on each laptop or phone you use. When someone else assigns you a task you also get an email.
+        Turn this on separately on each laptop or phone you use.
       </p>
     </section>
   );

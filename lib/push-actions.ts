@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { requireUser, SESSION_COOKIE } from "./auth";
 import { query } from "./db";
+import { sendMail } from "./mail";
 import { sendPush } from "./notify";
 
 // The server posts to whatever address is saved, so only real push services are accepted.
@@ -32,4 +33,21 @@ export async function removeSubscription(endpoint: string) {
 export async function sendTestNotification() {
   const user = await requireUser();
   return sendPush([user.id], { title: "Daily Tasks", body: "Notifications are working.", url: "/settings" });
+}
+
+export async function setEmailNotifications(on: boolean) {
+  const user = await requireUser();
+  await query("UPDATE users SET email_notifications = $2 WHERE id = $1", [user.id, !!on]);
+}
+
+/** Emails a sample to the current user's own address. */
+export async function sendTestEmail() {
+  const user = await requireUser();
+  try {
+    await sendMail({ to: user.username, subject: "Daily Tasks test email", html: "<p>Email notifications are working.</p>" });
+    return true;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
 }

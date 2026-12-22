@@ -67,7 +67,10 @@ export async function notifyAssigned(
   if (!userIds.length) return;
   const who = by.split("@")[0];
   const url = `${appUrl()}/tasks`;
-  const people = await query<{ username: string }>("SELECT username FROM users WHERE id = ANY($1::int[])", [userIds]);
+  const people = await query<{ username: string }>(
+    "SELECT username FROM users WHERE id = ANY($1::int[]) AND email_notifications",
+    [userIds],
+  );
   const results = await Promise.allSettled([
     sendPush(userIds, {
       title: `${who} assigned you a task`,
