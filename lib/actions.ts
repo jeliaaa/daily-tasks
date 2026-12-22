@@ -3,10 +3,12 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { query } from "./db";
 import { createSession, destroySession, requireUser } from "./auth";
 import { isDay } from "./dates";
+import { notifyAssigned } from "./notify";
 import { discardAttachments } from "./attachments";
 
 // bcrypt hash of a random string, used only for constant-time-ish failed logins
@@ -62,13 +64,19 @@ export async function addTask(formData: FormData): Promise<{ id: number } | unde
   // Anyone can add a task for anyone; every assignee gets a row in the same group.
   const assignees = task.assignees.length ? task.assignees : [user.id];
   const groupId = randomUUID();
-  const [added] = await query<{ id: number }>(
+  const rows = await query<{ id: number; user_id: number }>(
     `INSERT INTO tasks (user_id, created_by, group_id, day, title, description, done, done_at)
      SELECT u.id, $1, $2::uuid, $3, $4, $5, $6::boolean, CASE WHEN $6::boolean THEN now() END
      FROM users u WHERE u.id = ANY($7::int[])
-     RETURNING id`,
+     RETURNING id, user_id`,
     [user.id, groupId, task.day, task.title, task.description, done, assignees],
   );
+  const added = rows[0];
+  // Logging finished work isn't an assignment, and nobody needs telling about their own task.
+  if (!done) {
+    const others = rows.map((r) => r.user_id).filter((id) => id !== user.id);
+    after(() => notifyAssigned(others, user.username, task));
+  }
   // A copied task keeps the original's files: new rows, same files in Drive.
   const copyFrom = Number(formData.get("copyFrom"));
   const keep = formData.getAll("keepFile").map(Number).filter((n) => Number.isInteger(n) && n > 0);
@@ -81,7 +89,7 @@ export async function addTask(formData: FormData): Promise<{ id: number } | unde
     );
   }
   revalidateTasks();
-  return added;
+  return added && { id: added.id };
 }
 
 export async function updateTask(formData: FormData) {
@@ -91,7 +99,7 @@ export async function updateTask(formData: FormData) {
   if (!Number.isInteger(id) || !task || !task.assignees.length) return;
   // One statement, so the edit is atomic: drop removed assignees, update the ones who
   // stay, and add new ones with the original creator, date added, done state and progress.
-  await query(
+  const newcomers = await query<{ user_id: number; done: boolean }>(
     `WITH src AS (
        SELECT group_id, COALESCE(created_by, user_id) AS created_by, created_at, done, done_at, progress
        FROM tasks WHERE ${MANAGED_TASK}
@@ -111,9 +119,12 @@ export async function updateTask(formData: FormData) {
      INSERT INTO tasks (user_id, created_by, group_id, day, title, description, done, done_at, created_at, progress)
      SELECT w.id, src.created_by, src.group_id, $6, $4, $5, src.done, src.done_at, src.created_at, src.progress
      FROM wanted w CROSS JOIN src
-     WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.group_id = src.group_id AND t.user_id = w.id)`,
+     WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.group_id = src.group_id AND t.user_id = w.id)
+     RETURNING user_id, done`,
     [id, user.id, task.assignees, task.title, task.description, task.day],
   );
+  const others = newcomers.filter((r) => !r.done && r.user_id !== user.id).map((r) => r.user_id);
+  after(() => notifyAssigned(others, user.username, task));
   revalidateTasks();
 }
 

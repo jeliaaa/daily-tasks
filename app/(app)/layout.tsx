@@ -1,9 +1,12 @@
 import { requireUser } from "@/lib/auth";
 import { logout } from "@/lib/actions";
+import { vapidKeys } from "@/lib/notify";
+import { NotificationPrompt } from "./notification-prompt";
 import { Icon, SideLink, TabLink } from "./nav-link";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  const { publicKey } = await vapidKeys();
   return (
     <>
       {/* Desktop: left sidebar */}
@@ -15,6 +18,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </SideLink>
           <SideLink href="/overview" icon="overview">
             Overview
+          </SideLink>
+          <SideLink href="/settings" icon="settings">
+            Settings
           </SideLink>
         </nav>
         <div className="border-t border-black/10 pt-3">
@@ -35,12 +41,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
 
       {/* Phones and tablets: bottom bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-black/10 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-black/10 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <TabLink href="/tasks" icon="tasks">
           Tasks
         </TabLink>
         <TabLink href="/overview" icon="overview">
           Overview
+        </TabLink>
+        <TabLink href="/settings" icon="settings">
+          Settings
         </TabLink>
         <form action={logout} className="contents">
           <button className="flex flex-col items-center gap-0.5 py-2 text-xs font-medium text-zinc-500">
@@ -49,6 +58,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </button>
         </form>
       </nav>
+
+      <NotificationPrompt publicKey={publicKey} />
     </>
   );
 }
