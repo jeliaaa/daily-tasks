@@ -13,6 +13,9 @@ import {
 import { setTaskDone, setTaskProgress } from "@/lib/actions";
 import { claudePrompt } from "@/lib/claude-prompt";
 import { daysBetween, shortDay, todayStr } from "@/lib/dates";
+import type { Attachment } from "@/lib/files";
+import { uploadFile } from "@/lib/upload";
+import { FileLink, UploadStatus } from "../files";
 import { prioritize, type Prioritizable, type Urgency } from "@/lib/priority";
 import { AddTaskModal, useAddShortcuts, type Person } from "../add-task-modal";
 import { ProgressBar } from "../progress-bar";
@@ -28,6 +31,7 @@ export type Task = Prioritizable & {
   progress: number;
   assignees: number[];
   createdBy: number | null;
+  files: Attachment[];
 };
 
 type Modal = { task?: Task; done?: boolean };
@@ -112,6 +116,39 @@ export function TaskList({
   const [adjusting, setAdjusting] = useState<number | null>(null); // task whose slider is under the pointer
   const [copied, setCopied] = useState<number | null>(null); // task whose prompt was just copied
 
+  const [fileOver, setFileOver] = useState<number | null>(null); // task a file is being dragged onto
+  const [uploads, setUploads] = useState<Record<number, { name: string; percent: number }>>({});
+  const [uploadError, setUploadError] = useState<string>();
+
+  // A file dropped beside a card would otherwise make the browser leave the page to open it.
+  useEffect(() => {
+    const block = (e: globalThis.DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
+
+  async function attach(task: Task, files: File[]) {
+    if (uploads[task.id]) return setUploadError("Wait for the current upload on that task to finish.");
+    setUploadError(undefined);
+    const errors: string[] = [];
+    for (const file of files) {
+      const result = await uploadFile(task.id, file, (percent) =>
+        setUploads((u) => ({ ...u, [task.id]: { name: file.name, percent } })),
+      );
+      if ("error" in result) errors.push(result.error);
+    }
+    setUploads((u) => {
+      const rest = { ...u };
+      delete rest[task.id];
+      return rest;
+    });
+    if (errors.length) setUploadError(errors.join(" "));
+  }
+
   function endDrag() {
     setDragged(null);
     setOver(null);
@@ -171,9 +208,25 @@ export function TaskList({
           setDragged(t);
         }}
         onDragEnd={endDrag}
+        onDragOver={(e) => {
+          if (!canManage || !e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setFileOver(t.id);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileOver(null);
+        }}
+        onDrop={(e) => {
+          if (!canManage || !e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setFileOver(null);
+          attach(t, [...e.dataTransfer.files]);
+        }}
         className={`flex items-start gap-3 rounded-xl border border-l-4 border-black/10 bg-white p-3 shadow-sm ${border} ${
           draggable ? "cursor-grab active:cursor-grabbing" : ""
-        } ${dragged?.id === t.id ? "opacity-40" : ""}`}
+        } ${dragged?.id === t.id ? "opacity-40" : ""} ${fileOver === t.id ? "bg-indigo-50! outline-2 outline-indigo-500" : ""}`}
       >
         <input
           type="checkbox"
@@ -188,6 +241,16 @@ export function TaskList({
         <div className="min-w-0 flex-1">
           <p className={`break-words font-medium ${t.done ? "text-zinc-500 line-through" : ""}`}>{t.title}</p>
           {t.description && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-zinc-500">{t.description}</p>}
+          {t.files.length > 0 && (
+            <ul className="mt-1.5 flex flex-wrap gap-1">
+              {t.files.map((f) => (
+                <li key={f.id} className="min-w-0 max-w-full">
+                  <FileLink file={f} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {uploads[t.id] && <UploadStatus {...uploads[t.id]} />}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
             <span className={`rounded px-1.5 py-0.5 font-medium ${due}`}>
               Deadline {dateLabel(t.deadline, today)}
@@ -338,6 +401,12 @@ export function TaskList({
           </button>
         </div>
       </div>
+
+      {uploadError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {uploadError}
+        </p>
+      )}
 
       <div
         role="tablist"

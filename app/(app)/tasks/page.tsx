@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { attachmentsByGroup } from "@/lib/attachments";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { prettyDay, todayStr } from "@/lib/dates";
@@ -42,6 +43,8 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     (u) => ({ id: u.id, name: u.username.split("@")[0] }),
   );
 
+  const files = await attachmentsByGroup();
+
   // One row per assignee in the database, one entry per task here.
   const byGroup = new Map<string, Task>();
   for (const r of rows) {
@@ -63,6 +66,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       progress: r.progress,
       assignees: [r.user_id],
       createdBy: r.created_by,
+      files: files.get(r.group_id) ?? [],
     });
   }
   const tasks = [...byGroup.values()].filter((t) => view === "all" || t.assignees.includes(user.id));

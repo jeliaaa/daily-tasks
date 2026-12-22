@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { query } from "./db";
 import { createSession, destroySession, requireUser } from "./auth";
 import { isDay } from "./dates";
+import { discardAttachments } from "./attachments";
 
 // bcrypt hash of a random string, used only for constant-time-ish failed logins
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
@@ -53,20 +54,34 @@ function revalidateTasks() {
   revalidatePath("/overview");
 }
 
-export async function addTask(formData: FormData) {
+export async function addTask(formData: FormData): Promise<{ id: number } | undefined> {
   const user = await requireUser();
   const task = readTaskForm(formData);
   if (!task) return;
   const done = formData.get("done") === "1";
   // Anyone can add a task for anyone; every assignee gets a row in the same group.
   const assignees = task.assignees.length ? task.assignees : [user.id];
-  await query(
+  const groupId = randomUUID();
+  const [added] = await query<{ id: number }>(
     `INSERT INTO tasks (user_id, created_by, group_id, day, title, description, done, done_at)
      SELECT u.id, $1, $2::uuid, $3, $4, $5, $6::boolean, CASE WHEN $6::boolean THEN now() END
-     FROM users u WHERE u.id = ANY($7::int[])`,
-    [user.id, randomUUID(), task.day, task.title, task.description, done, assignees],
+     FROM users u WHERE u.id = ANY($7::int[])
+     RETURNING id`,
+    [user.id, groupId, task.day, task.title, task.description, done, assignees],
   );
+  // A copied task keeps the original's files: new rows, same files in Drive.
+  const copyFrom = Number(formData.get("copyFrom"));
+  const keep = formData.getAll("keepFile").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (added && Number.isInteger(copyFrom) && keep.length) {
+    await query(
+      `INSERT INTO attachments (group_id, drive_file_id, name, size, mime, uploaded_by)
+       SELECT $1::uuid, drive_file_id, name, size, mime, uploaded_by FROM attachments
+       WHERE id = ANY($3::int[]) AND group_id = (SELECT group_id FROM tasks WHERE id = $2)`,
+      [groupId, copyFrom, keep],
+    );
+  }
   revalidateTasks();
+  return added;
 }
 
 export async function updateTask(formData: FormData) {
@@ -145,7 +160,11 @@ export async function removeTask(formData: FormData): Promise<{ error?: string }
   if (!Number.isInteger(id)) return { error: "This task can't be deleted." };
   const [me] = await query<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [user.id]);
   if (!(await bcrypt.compare(password, me?.password_hash ?? DUMMY_HASH))) return { error: "Wrong password." };
-  const deleted = await query(`DELETE FROM tasks WHERE ${MANAGED_TASK} RETURNING id`, [id, user.id]);
+  const deleted = await query<{ group_id: string }>(
+    `DELETE FROM tasks WHERE ${MANAGED_TASK} RETURNING group_id`,
+    [id, user.id],
+  );
+  if (deleted.length) await discardAttachments(deleted[0].group_id);
   revalidateTasks();
   return deleted.length ? {} : { error: "This task no longer exists, or you can't delete it." };
 }

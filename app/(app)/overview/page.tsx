@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { attachmentsByGroup } from "@/lib/attachments";
 import { requireUser } from "@/lib/auth";
+import { FileLink } from "../files";
 import { ProgressBar } from "../progress-bar";
 import { DayAdder } from "./day-adder";
 import { DayCell, DraggableTask } from "./calendar-dnd";
@@ -62,6 +64,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
     [`${month}-%`],
   );
 
+  const files = await attachmentsByGroup();
   const colorOf = new Map(users.map((u, i) => [u.id, COLORS[i % COLORS.length]]));
   const byDay = new Map<string, Row[]>();
   for (const r of rows) byDay.set(r.day, [...(byDay.get(r.day) ?? []), r]);
@@ -220,6 +223,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
                                 description: r.description,
                                 deadline: r.day,
                                 assignees,
+                                files: files.get(r.group_id) ?? [],
                               }}
                               canManage={assignees.includes(me.id) || r.created_by === me.id}
                               people={people}
@@ -235,6 +239,13 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
                               )}
                               {r.description && (
                                 <span className="block whitespace-pre-wrap pl-5 text-zinc-500">{r.description}</span>
+                              )}
+                              {files.has(r.group_id) && (
+                                <span className="flex flex-wrap gap-1 pl-5">
+                                  {files.get(r.group_id)!.map((f) => (
+                                    <FileLink key={f.id} file={f} />
+                                  ))}
+                                </span>
                               )}
                               <ProgressBar title={r.title} progress={r.progress} done={r.done} />
                             </DraggableTask>

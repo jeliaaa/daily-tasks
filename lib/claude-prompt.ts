@@ -7,6 +7,7 @@ type PromptTask = {
   added: string;
   done: boolean;
   progress: number;
+  files?: { name: string }[];
 };
 
 function timing(deadline: string, today: string) {
@@ -38,6 +39,9 @@ export function claudePrompt(task: PromptTask, today: string, assignees: string[
     `- Deadline: ${task.deadline} (${task.done ? "task is done" : timing(task.deadline, today)})`,
     `- Added on: ${task.added}`,
     `- Status: ${status}`,
+    ...(task.files?.length
+      ? [`- Attached files (names only; ask me to share any you need to read): ${task.files.map((f) => f.name).join(", ")}`]
+      : []),
     ...(assignees.length > 0 ? [`- Assigned to: ${assignees.join(", ")}`] : []),
     "",
     "## What I want from you",
