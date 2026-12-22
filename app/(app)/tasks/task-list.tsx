@@ -196,7 +196,8 @@ export function TaskList({
 
   function setProgress(task: Task, progress: number) {
     startTransition(async () => {
-      apply({ id: task.id, progress });
+      const starts = task.status === "todo" && task.progress === 0 && progress > 0;
+      apply({ id: task.id, progress, ...(starts ? { status: "in_progress" as const } : {}) });
       await setTaskProgress(task.id, progress);
     });
   }

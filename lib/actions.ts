@@ -205,9 +205,12 @@ export async function setTaskDone(id: number, done: boolean) {
 export async function setTaskProgress(id: number, progress: number) {
   const user = await requireUser();
   if (!Number.isInteger(id) || !Number.isInteger(progress) || progress < 0 || progress > 100) return;
+  const [old] = await query<{ progress: number; status: string }>("SELECT progress, status FROM tasks WHERE id = $1", [id]);
   // A finished task always shows 100%; its saved progress comes back if it's reopened.
+  // Moving a To do task off 0 starts it. Other statuses are left as they are.
   const changed = await query(
-    `UPDATE tasks SET progress = $3
+    `UPDATE tasks SET progress = $3,
+       status = CASE WHEN status = 'todo' AND progress = 0 AND $3 > 0 THEN 'in_progress' ELSE status END
      WHERE NOT done AND progress <> $3
        AND group_id = (SELECT group_id FROM tasks WHERE id = $1)
        AND group_id IN (SELECT group_id FROM tasks WHERE user_id = $2)
@@ -215,7 +218,11 @@ export async function setTaskProgress(id: number, progress: number) {
     [id, user.id, progress],
   );
   const task = changed.length ? await taskByRow(id) : undefined;
-  if (task) await announce(user, task, { type: "progress", text: `set progress to ${progress}%`, loud: false });
+  if (task) {
+    const started = old?.status === "todo" && old.progress === 0 && progress > 0;
+    const text = `set progress to ${progress}%${started ? ` and the status to ${statusLabel("in_progress")}` : ""}`;
+    await announce(user, task, { type: "progress", text, loud: false });
+  }
   revalidateTasks();
 }
 
