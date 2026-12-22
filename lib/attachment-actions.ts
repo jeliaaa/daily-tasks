@@ -71,7 +71,7 @@ export async function finishUpload(taskId: number, driveFileId: string): Promise
       `INSERT INTO attachments (group_id, drive_file_id, name, size, mime, uploaded_by)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (group_id, drive_file_id) DO UPDATE SET name = EXCLUDED.name
-       RETURNING id, name, size, mime`,
+       RETURNING id, name, size, mime, drive_file_id AS "driveId"`,
       [task.group_id, f.id, f.name, Number(f.size), f.mimeType, user.id],
     );
     revalidatePath("/tasks");

@@ -1,6 +1,6 @@
 // Attachment types and limits, shared by the server and the browser.
 
-export type Attachment = { id: number; name: string; size: number; mime: string };
+export type Attachment = { id: number; name: string; size: number; mime: string; driveId: string };
 
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 

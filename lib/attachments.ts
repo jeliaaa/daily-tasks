@@ -6,7 +6,7 @@ import type { Attachment } from "./files";
 /** Every task's attachments, keyed by the task's group_id. */
 export async function attachmentsByGroup() {
   const rows = await query<Attachment & { group_id: string }>(
-    "SELECT id, group_id, name, size, mime FROM attachments ORDER BY id",
+    'SELECT id, group_id, name, size, mime, drive_file_id AS "driveId" FROM attachments ORDER BY id',
   );
   const byGroup = new Map<string, Attachment[]>();
   for (const { group_id, ...file } of rows) byGroup.set(group_id, [...(byGroup.get(group_id) ?? []), file]);

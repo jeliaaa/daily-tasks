@@ -7,7 +7,7 @@ type PromptTask = {
   added: string;
   done: boolean;
   progress: number;
-  files?: { name: string }[];
+  files?: { name: string; driveId: string }[];
 };
 
 function timing(deadline: string, today: string) {
@@ -39,10 +39,15 @@ export function claudePrompt(task: PromptTask, today: string, assignees: string[
     `- Deadline: ${task.deadline} (${task.done ? "task is done" : timing(task.deadline, today)})`,
     `- Added on: ${task.added}`,
     `- Status: ${status}`,
-    ...(task.files?.length
-      ? [`- Attached files (names only; ask me to share any you need to read): ${task.files.map((f) => f.name).join(", ")}`]
-      : []),
     ...(assignees.length > 0 ? [`- Assigned to: ${assignees.join(", ")}`] : []),
+    ...(task.files?.length
+      ? [
+          "",
+          "## Attached files",
+          "These are private files in Google Drive. Open the ones you need with your Google Drive connector before answering. If you can't open one, tell me and don't guess what's in it.",
+          ...task.files.map((f) => `- ${f.name}: https://drive.google.com/file/d/${f.driveId}/view`),
+        ]
+      : []),
     "",
     "## What I want from you",
     "1. Restate the task in one or two sentences so I can confirm you understood it. If something essential is missing or ambiguous, list at most 3 short questions first and wait for my answers before going on.",
