@@ -21,6 +21,7 @@ import { uploadFile } from "@/lib/upload";
 import { FileLink, UploadStatus } from "../files";
 import { prioritize, type Prioritizable, type Urgency } from "@/lib/priority";
 import { AddTaskModal, useAddShortcuts, type Person } from "../add-task-modal";
+import { Icon } from "../nav-link";
 import { ProgressBar } from "../progress-bar";
 import { DeleteTaskModal } from "./delete-task-modal";
 import { DEFAULT_SPLIT, layoutCookie, type Layout } from "./layout-pref";
@@ -294,8 +295,15 @@ export function TaskList({
                 {PRIORITIES[t.priority]}
               </span>
             )}
-            <Link href={`/tasks/${t.groupId}`} draggable={false} className="hover:underline">
-              💬 {t.comments}
+            <Link
+              href={`/tasks/${t.groupId}`}
+              draggable={false}
+              aria-label={`${t.comments} comments on ${t.title}`}
+              title="Comments"
+              className="flex items-center gap-1 hover:text-indigo-700"
+            >
+              <Icon name="comment" size={14} />
+              {t.comments}
             </Link>
             <span className={`rounded px-1.5 py-0.5 font-medium ${due}`}>
               Deadline {dateLabel(t.deadline, today)}
