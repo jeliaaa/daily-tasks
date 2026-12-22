@@ -1,7 +1,13 @@
 // Service worker: shows push notifications, even when no Daily Tasks tab is open.
 self.addEventListener("push", (event) => {
   const { title = "Daily Tasks", body = "", url = "/tasks" } = event.data?.json() ?? {};
-  event.waitUntil(self.registration.showNotification(title, { body, icon: "/favicon.ico", data: { url } }));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, { body, icon: "/favicon.ico", data: { url } }),
+      // Lets open tabs update their unread badge at once.
+      self.clients.matchAll({ type: "window" }).then((tabs) => tabs.forEach((t) => t.postMessage("notification"))),
+    ]),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
 import { query } from "./db";
 import { isUnused } from "./attachments";
+import { announce, taskByGroup } from "./events";
 import { getFile, startResumableUpload, taskFolder, trashFile } from "./drive";
 import { fileProblem, MAX_FILE_BYTES, type Attachment } from "./files";
 
@@ -74,7 +75,9 @@ export async function finishUpload(taskId: number, driveFileId: string): Promise
        RETURNING id, name, size, mime, drive_file_id AS "driveId"`,
       [task.group_id, f.id, f.name, Number(f.size), f.mimeType, user.id],
     );
-    revalidatePath("/tasks");
+    const info = await taskByGroup(task.group_id);
+    if (info) await announce(user, info, { type: "file", text: `attached ${row.name}`.slice(0, 200), loud: false });
+    revalidatePath("/tasks", "layout");
     revalidatePath("/overview");
     return { file: row };
   } catch (e) {
@@ -85,8 +88,8 @@ export async function finishUpload(taskId: number, driveFileId: string): Promise
 export async function removeAttachment(id: number): Promise<{ error?: string }> {
   const user = await requireUser();
   if (!Number.isInteger(id)) return { error: "That file no longer exists." };
-  const [file] = await query<{ drive_file_id: string }>(
-    `SELECT a.drive_file_id FROM attachments a
+  const [file] = await query<{ drive_file_id: string; group_id: string; name: string }>(
+    `SELECT a.drive_file_id, a.group_id, a.name FROM attachments a
      WHERE a.id = $1 AND EXISTS (
        SELECT 1 FROM tasks t WHERE t.group_id = a.group_id AND (t.user_id = $2 OR t.created_by = $2)
      )`,
@@ -100,7 +103,9 @@ export async function removeAttachment(id: number): Promise<{ error?: string }> 
     return failed(e);
   }
   await query("DELETE FROM attachments WHERE id = $1", [id]);
-  revalidatePath("/tasks");
+  const info = await taskByGroup(file.group_id);
+  if (info) await announce(user, info, { type: "file", text: `removed ${file.name}`.slice(0, 200), loud: false });
+  revalidatePath("/tasks", "layout");
   revalidatePath("/overview");
   return {};
 }

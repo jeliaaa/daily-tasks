@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { logout } from "@/lib/actions";
 import { vapidKeys } from "@/lib/notify";
 import { NotificationPrompt } from "./notification-prompt";
+import { LiveRefresh, UnreadBadge } from "./unread-badge";
 import { Icon, SideLink, TabLink } from "./nav-link";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -18,6 +19,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </SideLink>
           <SideLink href="/overview" icon="overview">
             Overview
+          </SideLink>
+          <SideLink href="/notifications" icon="inbox">
+            Inbox <UnreadBadge className="ml-auto" />
           </SideLink>
           <SideLink href="/settings" icon="settings">
             Settings
@@ -41,12 +45,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
 
       {/* Phones and tablets: bottom bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-black/10 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-black/10 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <TabLink href="/tasks" icon="tasks">
           Tasks
         </TabLink>
         <TabLink href="/overview" icon="overview">
           Overview
+        </TabLink>
+        <TabLink href="/notifications" icon="inbox">
+          Inbox
+          <UnreadBadge className="absolute right-[calc(50%-1.75rem)] top-1" />
         </TabLink>
         <TabLink href="/settings" icon="settings">
           Settings
@@ -60,6 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </nav>
 
       <NotificationPrompt publicKey={publicKey} />
+      <LiveRefresh />
     </>
   );
 }

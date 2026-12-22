@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { sendTestEmail, setEmailNotifications } from "@/lib/push-actions";
+import { sendSummaryNow, sendTestEmail, setEmailNotifications } from "@/lib/push-actions";
 
 export function EmailSettings({ email, enabled }: { email: string; enabled: boolean }) {
   const [on, setOn] = useState(enabled);
@@ -25,7 +25,7 @@ export function EmailSettings({ email, enabled }: { email: string; enabled: bool
         <div className="min-w-0">
           <h2 className="font-medium">Email notifications</h2>
           <p className="break-words text-sm text-zinc-500">
-            {on ? `New assignments are emailed to ${email}.` : "Off. You won't get an email when you're assigned a task."}
+            {on ? `Assignments, mentions, comments, finished tasks, moved deadlines and the daily summary go to ${email}.` : "Off. You'll still see everything in your inbox."}
           </p>
         </div>
         <button
@@ -59,6 +59,23 @@ export function EmailSettings({ email, enabled }: { email: string; enabled: bool
           Send a test email
         </button>
       )}
+      <div className="border-t border-black/10 pt-3">
+        <p className="mb-2 text-sm text-zinc-500">
+          Every day around 6 PM you get what you finished, your progress and what&apos;s left for tomorrow.
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              setMessage((await sendSummaryNow()) ? `Today's summary so far was emailed to ${email}.` : "The summary couldn't be sent.");
+            })
+          }
+          className="rounded-lg border border-black/15 px-3 py-1.5 text-sm hover:bg-black/5 disabled:opacity-60"
+        >
+          Email me today&apos;s summary now
+        </button>
+      </div>
       {message && (
         <p role="status" className="text-sm text-zinc-600">
           {message}

@@ -25,6 +25,7 @@ type Row = {
   description: string;
   done: boolean;
   progress: number;
+  priority: number;
   by: string | null;
   user_id: number;
   created_by: number | null;
@@ -54,7 +55,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
     "SELECT id, username FROM users ORDER BY id",
   );
   const rows = await query<Row>(
-    `SELECT t.id, t.group_id, t.day, t.title, t.description, t.done, t.progress, t.user_id, t.created_by, u.username,
+    `SELECT t.id, t.group_id, t.day, t.title, t.description, t.done, t.progress, t.priority, t.user_id, t.created_by, u.username,
        CASE WHEN t.created_by IS NOT NULL AND t.created_by <> t.user_id
             THEN split_part(c.username, '@', 1) END AS by
      FROM tasks t JOIN users u ON u.id = t.user_id
@@ -65,6 +66,17 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
   );
 
   const files = await attachmentsByGroup();
+  // Open work per person across all dates, not just the month shown.
+  const workload = await query<{ user_id: number; open: number; overdue: number; blocked: number; urgent: number; done: number }>(
+    `SELECT user_id,
+       count(*) FILTER (WHERE NOT done)::int AS open,
+       count(*) FILTER (WHERE NOT done AND day < $1)::int AS overdue,
+       count(*) FILTER (WHERE NOT done AND status = 'blocked')::int AS blocked,
+       count(*) FILTER (WHERE NOT done AND priority >= 2)::int AS urgent,
+       count(*) FILTER (WHERE done AND done_at > now() - interval '7 days')::int AS done
+     FROM tasks GROUP BY user_id`,
+    [today],
+  );
   const colorOf = new Map(users.map((u, i) => [u.id, COLORS[i % COLORS.length]]));
   const byDay = new Map<string, Row[]>();
   for (const r of rows) byDay.set(r.day, [...(byDay.get(r.day) ?? []), r]);
@@ -121,6 +133,38 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
           </li>
         ))}
       </ul>
+
+      <div className="overflow-x-auto rounded-2xl border border-black/10">
+        <table className="w-full text-sm">
+          <caption className="px-3 pt-3 text-left font-medium">Workload</caption>
+          <thead className="text-xs text-zinc-500">
+            <tr>
+              {["Person", "Open", "Overdue", "Blocked", "High or urgent", "Done in 7 days"].map((h) => (
+                <th key={h} scope="col" className="px-3 py-2 text-left font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => {
+              const w = workload.find((x) => x.user_id === u.id);
+              return (
+                <tr key={u.id} className="border-t border-black/5">
+                  <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                    {nameOf(u.username)}
+                  </th>
+                  <td className="px-3 tabular-nums">{w?.open ?? 0}</td>
+                  <td className={`px-3 tabular-nums ${w?.overdue ? "font-medium text-red-600" : ""}`}>{w?.overdue ?? 0}</td>
+                  <td className="px-3 tabular-nums">{w?.blocked ?? 0}</td>
+                  <td className="px-3 tabular-nums">{w?.urgent ?? 0}</td>
+                  <td className="px-3 tabular-nums">{w?.done ?? 0}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       <div className="overflow-hidden rounded-2xl border border-black/10 dark:border-white/15">
         <div className="grid grid-cols-7 border-b border-black/10 bg-black/[0.03] text-center text-xs font-medium text-zinc-500 dark:border-white/15 dark:bg-white/[0.04]">
@@ -223,6 +267,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
                                 description: r.description,
                                 deadline: r.day,
                                 assignees,
+                                priority: r.priority,
                                 files: files.get(r.group_id) ?? [],
                               }}
                               canManage={assignees.includes(me.id) || r.created_by === me.id}
@@ -231,7 +276,9 @@ export default async function OverviewPage({ searchParams }: PageProps<"/overvie
                               className={g.done ? "" : "text-zinc-600"}
                             >
                               <span className="mr-1">{g.mark}</span>
-                              {r.title}
+                              <Link href={`/tasks/${r.group_id}`} draggable={false} className="hover:underline">
+                                {r.title}
+                              </Link>
                               {r.by && (
                                 <span className="ml-2 whitespace-nowrap rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700">
                                   from {r.by}

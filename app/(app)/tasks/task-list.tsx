@@ -10,7 +10,10 @@ import {
   type CSSProperties,
   type DragEvent,
 } from "react";
-import { setTaskDone, setTaskProgress } from "@/lib/actions";
+import Link from "next/link";
+import { setTaskDone, setTaskProgress, setTaskStatus } from "@/lib/actions";
+import { PRIORITIES, PRIORITY_STYLE, STATUSES, NORMAL, type Status } from "@/lib/tasks";
+import { StatusSelect } from "../status-select";
 import { claudePrompt } from "@/lib/claude-prompt";
 import { daysBetween, shortDay, todayStr } from "@/lib/dates";
 import type { Attachment } from "@/lib/files";
@@ -24,6 +27,10 @@ import { DEFAULT_SPLIT, layoutCookie, type Layout } from "./layout-pref";
 import { SplitHandle } from "./split-handle";
 
 export type Task = Prioritizable & {
+  groupId: string;
+  status: Status;
+  priority: number;
+  comments: number;
   title: string;
   description: string;
   done: boolean;
@@ -94,7 +101,7 @@ export function TaskList({
   meId: number;
   initialLayout: Layout;
 }) {
-  const [items, apply] = useOptimistic(tasks, (state, a: { id: number } & Partial<Pick<Task, "done" | "progress">>) =>
+  const [items, apply] = useOptimistic(tasks, (state, a: { id: number } & Partial<Pick<Task, "done" | "progress" | "status">>) =>
     // A just-finished task has no finish time until the server sends it.
     state.map((t) => (t.id === a.id ? { ...t, ...a, doneAt: a.done === undefined ? t.doneAt : null } : t)),
   );
@@ -180,6 +187,13 @@ export function TaskList({
     });
   }
 
+  function changeStatus(task: Task, status: Status) {
+    startTransition(async () => {
+      apply({ id: task.id, done: status === "done", ...(status === "done" ? {} : { status }) });
+      await setTaskStatus(task.id, status);
+    });
+  }
+
   function setProgress(task: Task, progress: number) {
     startTransition(async () => {
       apply({ id: task.id, progress });
@@ -187,10 +201,22 @@ export function TaskList({
     });
   }
 
-  const todo = items.filter((t) => !t.done);
+  const [filter, setFilter] = useState({ text: "", person: "", status: "", priority: "" });
+  const needle = filter.text.trim().toLowerCase();
+  const visible = items.filter(
+    (t) =>
+      (!needle || `${t.title}\n${t.description}`.toLowerCase().includes(needle)) &&
+      (!filter.person || t.assignees.includes(Number(filter.person))) &&
+      (!filter.status || (t.done ? "done" : t.status) === filter.status) &&
+      (!filter.priority || t.priority === Number(filter.priority)),
+  );
+  const filtering = Object.values(filter).some(Boolean);
+  const todo = visible.filter((t) => !t.done);
   const open = prioritize(todo, today);
+  // Within a section, higher priority goes first; otherwise the order stays.
+  for (const list of Object.values(open)) list.sort((a, b) => b.priority - a.priority);
   const newest = (t: Task) => t.doneAt ?? Number.MAX_SAFE_INTEGER;
-  const finished = items.filter((t) => t.done).sort((a, b) => newest(b) - newest(a));
+  const finished = visible.filter((t) => t.done).sort((a, b) => newest(b) - newest(a));
   const nameOf = (id: number) => (id === meId ? "Me" : (people.find((p) => p.id === id)?.name ?? "?"));
 
   const row = (t: Task, border: string, due: string) => {
@@ -239,7 +265,11 @@ export function TaskList({
         />
 
         <div className="min-w-0 flex-1">
-          <p className={`break-words font-medium ${t.done ? "text-zinc-500 line-through" : ""}`}>{t.title}</p>
+          <p className={`break-words font-medium ${t.done ? "text-zinc-500 line-through" : ""}`}>
+            <Link href={`/tasks/${t.groupId}`} draggable={false} className="hover:underline">
+              {t.title}
+            </Link>
+          </p>
           {t.description && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-zinc-500">{t.description}</p>}
           {t.files.length > 0 && (
             <ul className="mt-1.5 flex flex-wrap gap-1">
@@ -252,6 +282,20 @@ export function TaskList({
           )}
           {uploads[t.id] && <UploadStatus {...uploads[t.id]} />}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+            <StatusSelect
+              status={t.done ? "done" : t.status}
+              title={t.title}
+              disabled={!canManage}
+              onChange={(status) => changeStatus(t, status)}
+            />
+            {t.priority !== NORMAL && (
+              <span className={`rounded px-1.5 py-0.5 font-medium ${PRIORITY_STYLE[t.priority]}`}>
+                {PRIORITIES[t.priority]}
+              </span>
+            )}
+            <Link href={`/tasks/${t.groupId}`} draggable={false} className="hover:underline">
+              💬 {t.comments}
+            </Link>
             <span className={`rounded px-1.5 py-0.5 font-medium ${due}`}>
               Deadline {dateLabel(t.deadline, today)}
               {!t.done && ` · ${timeLeft(t.deadline, today)}`}
@@ -407,6 +451,46 @@ export function TaskList({
           {uploadError}
         </p>
       )}
+
+      <div role="search" className="flex flex-wrap gap-2 text-sm">
+        <input
+          type="search"
+          value={filter.text}
+          onChange={(e) => setFilter({ ...filter, text: e.target.value })}
+          placeholder="Search tasks"
+          aria-label="Search tasks"
+          className="min-w-40 flex-1 rounded-lg border border-black/15 px-3 py-1.5 outline-none focus:border-indigo-500"
+        />
+        {[
+          { key: "person" as const, all: "Anyone", options: people.map((p) => [String(p.id), p.name]) },
+          { key: "status" as const, all: "Any status", options: STATUSES.map((s) => [s.key, s.label]) },
+          { key: "priority" as const, all: "Any priority", options: PRIORITIES.map((label, i) => [String(i), label]) },
+        ].map((f) => (
+          <select
+            key={f.key}
+            value={filter[f.key]}
+            onChange={(e) => setFilter({ ...filter, [f.key]: e.target.value })}
+            aria-label={f.all}
+            className="rounded-lg border border-black/15 bg-white px-2 py-1.5"
+          >
+            <option value="">{f.all}</option>
+            {f.options.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ))}
+        {filtering && (
+          <button
+            type="button"
+            onClick={() => setFilter({ text: "", person: "", status: "", priority: "" })}
+            className="rounded-lg px-3 py-1.5 text-indigo-700 hover:bg-black/5"
+          >
+            Clear
+          </button>
+        )}
+      </div>
 
       <div
         role="tablist"

@@ -16,6 +16,9 @@ export async function sendMail(opts: { to: string; subject: string; html: string
     port,
     secure: port === 465, // 465 = implicit TLS, otherwise STARTTLS
     auth: { user, pass },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   });
   const fromAddress = process.env.HC_SMTP_FROM || user;
   await transport.sendMail({

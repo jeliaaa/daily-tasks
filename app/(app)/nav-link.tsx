@@ -13,6 +13,7 @@ const icons = {
   settings: (
     <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4" />
   ),
+  inbox: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" />,
   logout: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
 };
 
@@ -58,7 +59,7 @@ export function TabLink({ href, icon, children }: { href: string; icon: IconName
   return (
     <Link
       href={href}
-      className={`flex flex-col items-center gap-0.5 py-2 text-xs font-medium ${
+      className={`relative flex flex-col items-center gap-0.5 py-2 text-xs font-medium ${
         active ? "text-indigo-600" : "text-zinc-500"
       }`}
     >

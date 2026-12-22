@@ -5,6 +5,7 @@ import { requireUser, SESSION_COOKIE } from "./auth";
 import { query } from "./db";
 import { sendMail } from "./mail";
 import { sendPush } from "./notify";
+import { buildSummary } from "./summary";
 
 // The server posts to whatever address is saved, so only real push services are accepted.
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.apple\.com|[\w.-]+\.notify\.windows\.com)$/;
@@ -32,7 +33,7 @@ export async function removeSubscription(endpoint: string) {
 /** Sends a sample to every device of the current user. Returns how many accepted it. */
 export async function sendTestNotification() {
   const user = await requireUser();
-  return sendPush([user.id], { title: "Daily Tasks", body: "Notifications are working.", url: "/settings" });
+  return (await sendPush(user.id, { title: "Daily Tasks", body: "Notifications are working.", url: "/settings" })).sent;
 }
 
 export async function setEmailNotifications(on: boolean) {
@@ -45,6 +46,23 @@ export async function sendTestEmail() {
   const user = await requireUser();
   try {
     await sendMail({ to: user.username, subject: "Daily Tasks test email", html: "<p>Email notifications are working.</p>" });
+    return true;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+}
+
+/** Emails the current user what tonight's 6PM summary would say right now. */
+export async function sendSummaryNow() {
+  const user = await requireUser();
+  const s = await buildSummary(user.id);
+  try {
+    await sendMail({
+      to: user.username,
+      subject: s.title,
+      html: `<pre style="font-family:sans-serif;white-space:pre-wrap">${s.body.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`,
+    });
     return true;
   } catch (e) {
     console.error(e);

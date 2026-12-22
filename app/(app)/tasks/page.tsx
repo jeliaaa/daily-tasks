@@ -4,6 +4,7 @@ import { attachmentsByGroup } from "@/lib/attachments";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { prettyDay, todayStr } from "@/lib/dates";
+import type { Status } from "@/lib/tasks";
 import { ATTENTION_DAYS, MAX_HEAD_START } from "@/lib/priority";
 import { LAYOUT_COOKIE, parseLayout } from "./layout-pref";
 import { TaskList, type Task } from "./task-list";
@@ -20,6 +21,9 @@ type Row = {
   created_at: Date;
   done_at: Date | null;
   progress: number;
+  status: Status;
+  priority: number;
+  comments: number;
 };
 
 const VIEWS = [
@@ -35,7 +39,8 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
 
   // Open tasks and the full history of finished ones.
   const rows = await query<Row>(
-    `SELECT id, group_id, user_id, created_by, day, title, description, done, created_at, done_at, progress
+    `SELECT id, group_id, user_id, created_by, day, title, description, done, created_at, done_at, progress,
+       status, priority, (SELECT count(*)::int FROM comments c WHERE c.group_id = tasks.group_id) AS comments
      FROM tasks
      ORDER BY id`,
   );
@@ -64,6 +69,10 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       done: r.done,
       doneAt: r.done ? new Date(r.done_at ?? r.created_at).getTime() : null,
       progress: r.progress,
+      groupId: r.group_id,
+      status: r.status,
+      priority: r.priority,
+      comments: r.comments,
       assignees: [r.user_id],
       createdBy: r.created_by,
       files: files.get(r.group_id) ?? [],
@@ -93,7 +102,8 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       </div>
 
       <p className="text-xs text-zinc-500">
-        Overdue first, then tasks due within {ATTENTION_DAYS} days, then the rest. Earlier deadlines rank higher; a task
+        Overdue first, then tasks due within {ATTENTION_DAYS} days, then the rest. Within each group higher priority comes
+        first, then earlier deadlines; a task
         that has been waiting longer can move ahead of one due up to {MAX_HEAD_START} days sooner, but never ahead of one due
         today.
       </p>

@@ -79,3 +79,14 @@ export function shortDay(day: string): string {
     day: "numeric",
   });
 }
+
+/** "Dec 22, 18:00" in the app's time zone. */
+export function timeLabel(when: Date | string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: APP_TZ,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(when));
+}

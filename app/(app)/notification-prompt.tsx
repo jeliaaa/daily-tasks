@@ -38,7 +38,7 @@ export function NotificationPrompt({ publicKey }: { publicKey: string }) {
       <h2 id="notify-title" className="font-semibold">
         Turn on notifications?
       </h2>
-      <p className="text-zinc-600">Get a notification on this device when someone assigns you a task.</p>
+      <p className="text-zinc-600">Get a notification on this device when someone assigns, mentions or updates your tasks, and at the end of the day.</p>
       {message && (
         <p role="alert" className="text-red-600">
           {message}

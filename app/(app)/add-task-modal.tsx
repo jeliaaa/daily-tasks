@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { addTask, updateTask } from "@/lib/actions";
 import { fileProblem, fileSize, MAX_FILE_BYTES, type Attachment } from "@/lib/files";
 import { uploadFile } from "@/lib/upload";
+import { NORMAL, PRIORITIES } from "@/lib/tasks";
 import { FileLink, RemoveFile, UploadStatus } from "./files";
 
 export type Person = { id: number; name: string };
@@ -15,6 +16,7 @@ export type EditableTask = {
   deadline: string;
   assignees: number[];
   files: Attachment[];
+  priority: number;
 };
 
 const field =
@@ -206,6 +208,17 @@ export function AddTaskModal({
         <label className="block text-sm">
           <span className="mb-1 block text-zinc-600">Deadline</span>
           <input type="date" name="day" required defaultValue={initial?.deadline ?? day} className={field} />
+        </label>
+
+        <label className="block text-sm">
+          <span className="mb-1 block text-zinc-600">Priority</span>
+          <select name="priority" defaultValue={initial?.priority ?? NORMAL} className={field}>
+            {PRIORITIES.map((label, value) => (
+              <option key={label} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
 
         <fieldset className="text-sm">
